@@ -1,144 +1,95 @@
 const db = require("../config/db");
+const bcrypt = require("bcrypt");
+const asyncWrapper = require("../middlwares/asyncWrapper");
+const ApiError = require("../utils/apiError");
 
-const getAllUsers = (req, res) => {
-  const query = "SELECT * FROM users";
-
-  db.query(query, (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    } else {
-      res.status(200).json({
-        message: "Users fetched successfully",
-        data: results,
-      });
-    }
+const getAllUsers = asyncWrapper(async (req, res) => {
+  const [users] = await db.query("SELECT id, name, email, role FROM users");
+  if (users.length === 0) {
+    throw new ApiError(404, "No users found");
+  }
+  res.status(200).json({
+    message: "Users fetched successfully",
+    data: { users },
   });
-};
+});
 
-const getUserById = (req, res) => {
+const getUserById = asyncWrapper(async (req, res) => {
   const { id } = req.params;
-  const query = "SELECT * FROM users WHERE id = ?";
+  const [results] = await db.query(
+    "SELECT id, name, email, role FROM users WHERE id = ?",
+    [id],
+  );
 
-  db.query(query, [id], (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    }
+  if (results.length === 0) {
+    throw new ApiError(404, "User not found");
+  } else {
+    res.status(200).json({
+      message: "User fetched successfully",
+      data: { user: results[0] },
+    });
+  }
+});
 
-    if (results.length === 0) {
-      return res.status(404).json({
-        message: "User not found",
-      });
-    } else {
-      res.status(200).json({
-        message: "User fetched successfully",
-        data: { user: results[0] },
-      });
-    }
-  });
-};
-
-const updateMe = (req, res) => {
+const updateMe = asyncWrapper(async (req, res) => {
   const userId = req.user.id;
   const { name, email, password } = req.body;
+  let hashedPassword = null;
 
-  const query = `
-    UPDATE users 
-    SET 
-      name = COALESCE(?, name),
-      email = COALESCE(?, email),
-      password = COALESCE(?, password)
-    WHERE id = ?
-  `;
+  if (password) {
+    hashedPassword = bcrypt.hashSync(password, 10);
+  }
 
-  db.query(query, [name, email, password, userId], (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    }
+  const [results] = await db.query(
+    "UPDATE users SET name = COALESCE(?, name), email = COALESCE(?, email), password = COALESCE(?, password) WHERE id = ?",
+    [name, email, hashedPassword, userId],
+  );
 
-    if (results.affectedRows === 0) {
-      return res.status(404).json({
-        message: "User not found",
-      });
-    }
+  if (results.affectedRows === 0) {
+    throw new ApiError(404, "User not found");
+  }
 
-    res.status(200).json({
-      message: "User updated successfully",
-    });
+  res.status(200).json({
+    message: "User updated successfully",
   });
-};
+});
 
-const updateUserRole = (req, res) => {
+const updateUserRole = asyncWrapper(async (req, res) => {
   const { id } = req.params;
   const { role } = req.body;
   if (!role) {
-    return res.status(400).json({
-      message: "Role is required",
-    });
+    throw new ApiError(400, "Role is required");
   }
 
-  const query = `
-    UPDATE users 
-    SET 
-      role = COALESCE(?, role)
-    WHERE id = ?
-  `;
-  db.query(query, [role, id], (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    }
+  const [results] = await db.query("UPDATE users SET role = ? WHERE id = ?", [
+    role,
+    id,
+  ]);
 
-    if (results.affectedRows === 0) {
-      return res.status(404).json({
-        message: "User not found",
-      });
-    }
+  if (results.affectedRows === 0) {
+    throw new ApiError(404, "User not found");
+  }
 
-    res.status(200).json({
-      message: "User updated successfully",
-    });
+  res.status(200).json({
+    message: "User updated successfully",
   });
-};
+});
 
-const deleteUser = (req, res) => {
+const deleteUser = asyncWrapper(async (req, res) => {
   const { id } = req.params;
   if (id == req.user.id) {
-    return res.status(400).json({
-      message: "You cannot delete your own account",
-    });
+    throw new ApiError(400, "You cannot delete your own account");
   }
-  const query = "DELETE FROM users WHERE id = ?";
+  const [results] = await db.query("DELETE FROM users WHERE id = ?", [id]);
 
-  db.query(query, [id], (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    }
+  if (results.affectedRows === 0) {
+    throw new ApiError(404, "User not found");
+  }
 
-    if (results.affectedRows === 0) {
-      return res.status(404).json({
-        message: "User not found",
-      });
-    }
-
-    res.status(200).json({
-      message: "User deleted successfully",
-    });
+  res.status(200).json({
+    message: "User deleted successfully",
   });
-};
+});
 
 module.exports = {
   getAllUsers,

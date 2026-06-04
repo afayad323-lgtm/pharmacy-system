@@ -6,12 +6,14 @@ app.use(express.json());
 app.use(cors());
 const userRouts = require("./routs/users.routs");
 const authRouts = require("./routs/auth.routs");
+const categoryRouts = require("./routs/category.routs");
+const errorHandler = require("./middlwares/error.middlware");
 
 app.use("/api", authRouts);
 
-app.use("/api", userRouts);
+app.use("/api/users", userRouts);
+app.use("/api/categories", categoryRouts);
 
-app.get("/", (req, res) => {
-  res.send("Welcome to the pharmacy system API");
-});
+app.use(errorHandler);
+
 module.exports = app;

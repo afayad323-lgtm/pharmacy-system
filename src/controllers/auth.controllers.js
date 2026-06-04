@@ -1,95 +1,77 @@
 const db = require("../config/db");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcrypt");
+const asyncWrapper = require("../middlwares/asyncWrapper");
+const ApiError = require("../utils/apiError");
 
-const register = (req, res) => {
+const register = asyncWrapper(async (req, res) => {
   const { name, email, password, role } = req.body;
-  const userRole = role || "cashier";
+  const userRole = role || "pharmacist";
 
-  const checkEmailQuery = "SELECT id FROM users WHERE email = ?";
+  const [users] = await db.query("SELECT * FROM users WHERE email = ?", [
+    email,
+  ]);
 
-  db.query(checkEmailQuery, [email], (err, result) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    }
+  if (users.length > 0) {
+    throw new ApiError(409, "Email already exists");
+  }
 
-    if (result.length > 0) {
-      return res.status(409).json({
-        message: "Email already exists",
-      });
-    }
+  const hashedPassword = await bcrypt.hash(password, 10);
 
-    const query =
-      "INSERT INTO users (name , email , password , role) VALUES (?,?,?,?)";
+  const [result] = await db.query(
+    "INSERT INTO users (name , email , password , role) VALUES (?,?,?,?)",
+    [name, email, hashedPassword, userRole],
+  );
 
-    const hashedPassword = bcrypt.hashSync(password, 10);
+  const newUser = {
+    id: result.insertId,
+    name,
+    email,
+    role: userRole,
+  };
 
-    db.query(query, [name, email, hashedPassword, userRole], (err, results) => {
-      if (err) {
-        return res.status(500).json({
-          message: "Database error",
-          error: err,
-        });
-      }
-
-      return res.status(201).json({
-        message: "User created successfully",
-        userId: results.insertId,
-      });
-    });
+  res.status(201).json({
+    message: "User registered successfully",
+    data: { user: newUser },
   });
-};
+});
 
-const login = (req, res) => {
+const login = asyncWrapper(async (req, res) => {
   const { email, password } = req.body;
 
-  const query = "SELECT * FROM users WHERE email = ?";
+  const [users] = await db.query("SELECT * FROM users WHERE email = ?", [
+    email,
+  ]);
 
-  db.query(query, [email], (err, results) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-        error: err,
-      });
-    }
+  if (users.length === 0) {
+    throw new ApiError(401, "Invalid email or password");
+  }
+  const user = users[0];
 
-    if (results.length === 0) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-    const user = results[0];
+  const isPasswordValid = await bcrypt.compare(password, user.password);
+  if (!isPasswordValid) {
+    throw new ApiError(401, "Invalid email or password");
+  }
 
-    const isPasswordValid = bcrypt.compareSync(password, user.password);
-    if (!isPasswordValid) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
+  const token = jwt.sign(
+    { id: user.id, role: user.role },
+    process.env.JWT_SECRET_KEY,
+    { expiresIn: process.env.JWT_EXPIRES_IN },
+  );
 
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET_KEY,
-      { expiresIn: process.env.JWT_EXPIRES_IN },
-    );
-
-    res.status(200).json({
-      message: "Login successful",
-      data: {
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-        },
+  res.status(200).json({
+    message: "Login successful",
+    data: {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
       },
-      token,
-    });
+    },
+    token,
   });
-};
+});
 
 module.exports = {
   register,
