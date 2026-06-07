@@ -9,6 +9,7 @@ const authRouts = require("./routs/auth.routs");
 const categoryRouts = require("./routs/category.routs");
 const supplierRouts = require("./routs/supplier.routs");
 const medicineRouts = require("./routs/medicines.routs");
+const salesRouts = require("./routs/sales.routs");
 const errorHandler = require("./middlwares/error.middlware");
 
 app.use("/api", authRouts);
@@ -17,6 +18,7 @@ app.use("/api/users", userRouts);
 app.use("/api/suppliers", supplierRouts);
 app.use("/api/categories", categoryRouts);
 app.use("/api/medicines", medicineRouts);
+app.use("/api/sales", salesRouts);
 
 app.use(errorHandler);
 
